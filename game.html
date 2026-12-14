@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>District XII.II game board</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<meta name="claude:search" content="The game board of District XII.II, shown inside the app: a challenge card, a short how-to-play, then a transit-map style board where you draw walkways that snap to a grid, residents move as blue dots and turn red when stuck, and a patience ring counts down.">
+<!-- Adobe Fonts kit (Config Mono Var, Smashing), as in index.html. Free Google fallbacks below. -->
+<link rel="stylesheet" href="https://use.typekit.net/vwv8uxe.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bitcount+Single:wght@300;400;500&family=JetBrains+Mono:wght@300;400;500;600;700&family=Roboto:wght@500;700&family=Rubik+Dirt&display=swap">
+<style>
+/* District XII.II · Phase 5 step 2: how to play (board onboarding), population, patience, time controls. */
+:root {
+  --dark-blue-800: #0a1a2b; --dark-blue-500: #1f344a; --dark-blue-400: #5c7da0; --dark-blue-200: #90abc8;
+  --light-blue: #77c0ff;
+  --yellow-800: #faa900; --yellow-500: #ffb61f; --yellow-400: #ffd609; --yellow-200: #f8ecab;
+  --red-900: #780014; --red-700: #a9011d; --red-500: #d60226; --red-300: #e597a5;
+  --black-1000: #1b1b1b; --black-700: #6b6b6b; --black-600: #848484; --black-400: #b5b5b5; --black-300: #cecece; --black-100: #ffffff;
+  --font-mono: "config-mono-variable", "Config Mono Var", "JetBrains Mono", ui-monospace, monospace;
+  --font-display: "smashing", "Smashing", "Rubik Dirt", system-ui, sans-serif;
+  --s: 1;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--dark-blue-800); color: var(--yellow-200); font-family: var(--font-mono); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+button:focus-visible { outline: 2px dashed var(--yellow-800); outline-offset: 3px; border-radius: 6px; }
+
+#wrap { padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+#frame { position: relative; width: min(100%, calc((100svh - 32px) * 800 / 360)); aspect-ratio: 800 / 360; overflow: hidden; border-radius: 6px; background: var(--light-blue); user-select: none; -webkit-user-select: none; touch-action: none; }
+#stage { position: absolute; left: 0; top: 0; width: 800px; height: 360px; transform: scale(var(--s)); transform-origin: 0 0; }
+#stage > * { position: absolute; }
+
+/* Map: the SVG map from the Project, at the board's framing (Figma "Color 1") */
+#mapLayer { inset: 0; overflow: hidden; background: #fff; opacity: 0; }
+#gmap { position: absolute; left: 0; top: 0; width: 800px; height: 360px; }
+#map { position: absolute; left: 0; top: 0; width: 1282px; height: 906px; transform-origin: 0 0; transform: translate(-47px, -586px) scale(1.4618); }
+/* Frosted layers (Figma "Rectangle 1": white 10 % + glass blur). T sits under strokes and people (tutorial), C over everything (card). */
+.frost { inset: 0; background: rgb(255 255 255 / .1); opacity: 0; pointer-events: none; }
+#frostT { -webkit-backdrop-filter: blur(calc(16px * var(--s))); backdrop-filter: blur(calc(16px * var(--s))); }
+/* Tutorial: the moving dots stay soft until the step that explains the residents */
+#dots { transition: opacity .35s ease, filter .5s ease; }
+#dots.soft { filter: blur(calc(2.5px * var(--s))); }
+#frostC { -webkit-backdrop-filter: blur(calc(13px * var(--s))); backdrop-filter: blur(calc(13px * var(--s))); }
+
+#strokes, #dots { left: 0; top: 0; width: 800px; height: 360px; pointer-events: none; }
+#drawLayer { inset: 0; cursor: crosshair; }
+.dimmable { transition: opacity .35s ease; }
+.dim { opacity: .35 !important; }
+
+/* HUD */
+#hud > * { position: absolute; }
+.brush { position: absolute; left: 21px; width: 44px; height: 44px; opacity: 0; }
+.brush svg { display: block; }
+#topbar { left: 446px; top: 21px; width: 252px; height: 38px; border-radius: 19px; background: #fff; opacity: 0; }
+#topbar > * { position: absolute; }
+#dayLbl { left: 16px; top: 0; height: 38px; line-height: 38px; font-family: var(--font-mono); font-weight: 700; font-size: 25px; color: #000; white-space: nowrap; letter-spacing: -.02em; }
+#dayLbl.pulse { animation: pulse .7s ease; }
+@keyframes pulse { 40% { color: var(--yellow-800); } }
+#ctrls { left: 118px; top: 0; width: 92px; height: 38px; }
+.ctl { position: absolute; top: 0; width: 44px; height: 38px; }
+.ctl svg { display: block; }
+.ctl path, .ctl rect { fill: var(--black-400); transition: fill .2s; }
+.ctl:hover path, .ctl:hover rect { fill: var(--black-600); }
+.ctl.on path, .ctl.on rect { fill: var(--black-1000); }
+#gear { left: 218px; top: 4px; width: 30px; height: 30px; border-radius: 50%; }
+#gear svg { display: block; transition: transform .4s ease; }
+#gear:hover svg { transform: rotate(60deg); }
+#patience { left: 716px; top: 18px; width: 44px; height: 44px; opacity: 0; }
+#patArc { transition: stroke-dasharray .6s ease, stroke .6s ease; }
+#ibtn { left: 21px; top: 298px; width: 40px; height: 40px; border-radius: 50%; background: var(--dark-blue-800); color: #fff; font-family: var(--font-mono); font-weight: 700; font-size: 28px; line-height: 40px; text-align: center; opacity: 0; pointer-events: none; }
+#ibtn.on { pointer-events: auto; }
+#ibtn::after { content: ""; position: absolute; inset: -6px; }
+
+/* How-to-play text (Figma: Config Mono Medium 15, Dark Blue/800, over the frosted map) */
+#tText .ii { display: inline-block; width: 20px; height: 20px; border-radius: 50%; background: var(--dark-blue-800); color: #fff; font-weight: 700; font-size: 14px; line-height: 20px; text-align: center; vertical-align: 1px; }
+#tText { margin: 0; font-family: var(--font-mono); font-weight: 600; font-size: 16.5px; line-height: 1.3; color: var(--dark-blue-800); opacity: 0; pointer-events: none; text-wrap: pretty; }
+#tNext { left: 709px; top: 284px; padding: 10px; margin: -10px; opacity: 0; pointer-events: none; }
+#tNext svg { display: block; transition: transform .25s ease; }
+#tNext:hover svg { transform: translateX(4px); }
+#tBack { left: 21px; top: 21px; opacity: 0; pointer-events: none; }
+#tBack svg { transform: rotate(180deg); opacity: .5; transition: transform .25s ease, opacity .25s ease; }
+#tBack:hover svg { opacity: 1; transform: rotate(180deg) translateX(4px); }
+#tSkip { left: 612px; top: 290px; min-width: 56px; min-height: 44px; padding: 0 10px; font-size: 13px; color: var(--dark-blue-500); opacity: 0; pointer-events: none; }
+#tSkip span { opacity: .7; } #tSkip:hover span { opacity: 1; }
+#tDots { left: 709px; top: 340px; display: flex; gap: 5px; opacity: 0; }
+#tDots i { width: 5px; height: 5px; border-radius: 50%; background: var(--dark-blue-500); opacity: .3; }
+#tDots i.on { opacity: 1; }
+.live { pointer-events: auto !important; }
+/* Creative mode: no patience ring (Sedna, 2026-12-14) */
+.creative #patience { display: none !important; }
+/* ...so the top bar moves right into its place, keeping the ring's 40 px margin from the right edge (760 − 252 = 508) */
+.creative #topbar { left: 508px; }
+#tDots i[hidden] { display: none; }
+/* Coming soon: the postcard from the mayor, after the how-to-play (onboarding card style over the frosted map) */
+#postcard { left: 42px; top: 50px; width: 717px; height: 260px; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: var(--dark-blue-500); pointer-events: none; }
+#postcard small { font-family: var(--font-mono); font-weight: 400; font-size: 14px; letter-spacing: .04em; color: var(--dark-blue-400); margin-bottom: 12px; }
+#postcard p { margin: 0; font-family: var(--font-mono); font-weight: 500; font-size: 40px; line-height: 1.2; text-wrap: balance; }
+#postcard p b { font-family: var(--font-display); font-weight: 500; color: var(--yellow-800); }
+#postcard em { font-family: var(--font-mono); font-style: normal; font-size: 15px; margin-top: 14px; color: var(--dark-blue-400); }
+#pcGo { left: 709px; top: 284px; opacity: 0; pointer-events: none; }
+#pcGo:hover svg { transform: translateX(4px); }
+
+/* Challenge card (from step 1) */
+#card { left: 60px; top: 74px; width: 680px; height: 212px; transform-origin: 106px 106px; display: none; }
+#card .pill { position: absolute; left: 0; top: 0; width: 680px; height: 212px; border-radius: 106px; background: var(--dark-blue-500); }
+#card .circ { position: absolute; left: 14px; top: 14px; width: 184px; height: 184px; border-radius: 50%; background: var(--dark-blue-800); color: #fff;
+  display: flex; align-items: center; justify-content: center; font-family: var(--font-mono); font-weight: 700; font-size: 128px; line-height: 1; padding-bottom: 6px; }
+#card .content { position: absolute; inset: 0; }
+#cTitle { position: absolute; left: 233px; top: 20px; margin: 0; font-weight: 700; font-size: 28px; line-height: 34px; color: #fff; white-space: nowrap; }
+#cBody { position: absolute; left: 233px; top: 61px; width: 355px; margin: 0; font-weight: 300; font-size: 13px; line-height: 1.3; color: #fff; }
+#cGoal { position: absolute; left: 296px; top: 159px; font-family: "Bitcount Single", var(--font-mono); font-weight: 300; font-size: 30px; line-height: 36px; color: var(--yellow-400); white-space: nowrap; font-variation-settings: "CRSV" 0, "ELSH" 0, "ELXP" 0; }
+.arrowBtn { position: absolute; padding: 8px; margin: -8px; }
+.arrowBtn svg { display: block; transition: transform .25s ease; }
+#cStart { left: 531px; top: 157px; }
+#cStart:hover svg { transform: translateX(4px); }
+#cStart.down svg { transform: rotate(90deg); }
+#cStart.down:hover svg { transform: rotate(90deg) translateX(4px); }
+#cBackB { left: 21px; top: 21px; display: none; }
+#cBackB svg { transform: rotate(180deg); opacity: .5; transition: transform .25s ease, opacity .25s ease; }
+#cBackB:hover svg { opacity: 1; transform: rotate(180deg) translateX(4px); }
+
+/* Settings placeholder (the real Settings screen opens here in the app) */
+#setPh { inset: 0; background: var(--dark-blue-800); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
+#setPh b { font-size: 26px; font-weight: 500; color: #fff; }
+#setPh span { font-size: 14px; color: var(--dark-blue-200); }
+#setBack { left: 30px; top: 30px; position: absolute; padding: 10px; margin: -10px; }
+#setBack svg { transform: rotate(180deg); display: block; }
+
+/* Stand-in for the departure board */
+#standin { inset: 0; background: var(--light-blue); }
+#standin .sign { position: absolute; left: 95px; top: 118px; width: 610px; height: 124px; border-radius: 4px; background: var(--dark-blue-800); }
+#standin .scr { position: absolute; left: 30px; top: 32px; width: 550px; height: 60px; border-radius: 4px; background: var(--dark-blue-200); }
+#standin .row { position: absolute; top: 8px; font-family: "Bitcount Single", var(--font-mono); font-weight: 500; font-size: 32px; color: var(--yellow-400); white-space: nowrap; font-variation-settings: "CRSV" 0, "ELSH" 0, "ELXP" 0; }
+#standin .goal { font-weight: 300; font-size: 30px; top: 10px; }
+#standin .go { position: absolute; left: 505px; top: 12px; padding: 10px; margin: -10px; }
+#standin .note { position: absolute; left: 0; right: 0; top: 262px; text-align: center; font-size: 12px; color: var(--dark-blue-500); opacity: .7; }
+
+/* Options panel */
+#actions { width: min(100%, 980px); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; font-size: 12px; color: var(--dark-blue-200); line-height: 1.5; }
+#actions span { flex: 1 1 380px; }
+#replay { min-height: 40px; padding: 0 18px; border-radius: 8px; background: var(--yellow-400); color: var(--dark-blue-800); font-weight: 700; font-size: 13px; text-transform: uppercase; }
+#replay:hover { background: var(--yellow-500); }
+#panel { width: min(100%, 980px); display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px 20px; }
+.opt { background: var(--dark-blue-500); border-radius: 10px; padding: 12px 14px 14px; }
+.opt h2 { margin: 0 0 4px; font-size: 13px; font-weight: 700; color: var(--yellow-400); letter-spacing: .02em; text-transform: uppercase; }
+.opt p { margin: 0 0 10px; font-size: 12px; line-height: 1.4; color: var(--dark-blue-200); min-height: 50px; }
+.tg { display: flex; gap: 3px; padding: 3px; border-radius: 999px; background: var(--dark-blue-800); }
+.tg button { flex: 1 1 0; min-height: 34px; padding: 0 6px; border-radius: 999px; font-size: 12px; text-transform: uppercase; color: var(--black-100); }
+.tg button[aria-checked="true"] { background: var(--dark-blue-400); font-weight: 700; }
+/* Embedded in the app: the board fills the window (leftover space in the map's land colour), no options panel */
+body { background: #e6e6e6; overflow: hidden; }
+#wrap { padding: 0; }
+#actions, #panel, #standin, #setPh { display: none !important; }
+#frame { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(100vw, calc(100vh * 800 / 360)); border-radius: 0; background: #e6e6e6; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="frame" aria-label="Game screen">
+    <div id="stage">
+      <div id="mapLayer"><img id="map" alt="" draggable="false" hidden><svg id="gmap" viewBox="0 0 800 360" aria-hidden="true"></svg></div>
+      <div id="frostT" class="frost"></div>
+      <svg id="strokes" class="dimmable" viewBox="0 0 800 360" aria-hidden="true">
+        <defs>
+          <pattern id="works" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="10" height="10" fill="#FFD609"/><rect width="5" height="10" fill="#1F344A"/>
+          </pattern>
+        </defs>
+        <g id="strokeG"></g><g id="previewG"></g>
+      </svg>
+      <canvas id="dots" class="dimmable" aria-hidden="true"></canvas>
+      <div id="drawLayer"></div>
+      <div id="frostC" class="frost"></div>
+
+      <div id="hud">
+        <div id="brushes" class="dimmable"></div>
+        <div id="topbar">
+          <div id="dayLbl" class="dimmable">0 DAYS</div>
+          <div id="ctrls" class="dimmable">
+            <button class="ctl" id="ctl1" style="left:0"></button>
+            <button class="ctl" id="ctl2" style="left:44px"></button>
+          </div>
+          <button id="gear" class="dimmable" aria-label="Settings"><svg width="30" height="30" viewBox="218 4 30 30" aria-hidden="true"><rect x="218" y="4" width="30" height="30" rx="15" fill="#B5B5B5"/><path d="M242.753 17.4801L240.517 16.8134C240.362 16.2744 240.15 15.7536 239.883 15.2601L240.978 13.2134C241.019 13.1362 241.034 13.0477 241.02 12.9613C241.007 12.8748 240.966 12.7949 240.904 12.7334L239.309 11.1334C239.248 11.0712 239.168 11.0305 239.081 11.0173C238.995 11.004 238.906 11.0191 238.829 11.0601L236.793 12.1468C236.295 11.8671 235.767 11.6435 235.219 11.4801L234.551 9.27343C234.523 9.19211 234.47 9.12183 234.399 9.07272C234.328 9.0236 234.244 8.99817 234.158 9.0001H231.902C231.815 9.00051 231.731 9.02852 231.661 9.08008C231.592 9.13164 231.541 9.20405 231.515 9.28677L230.848 11.4868C230.295 11.6493 229.762 11.8729 229.259 12.1534L227.257 11.0734C227.18 11.0324 227.092 11.0174 227.005 11.0306C226.919 11.0438 226.839 11.0845 226.777 11.1468L225.155 12.7267C225.093 12.7882 225.052 12.8681 225.039 12.9546C225.026 13.0411 225.041 13.1295 225.082 13.2067L226.163 15.2067C225.883 15.7071 225.659 16.237 225.496 16.7867L223.287 17.4534C223.204 17.4789 223.132 17.5302 223.08 17.5998C223.028 17.6693 223 17.7535 223 17.8401V20.0934C223 20.1799 223.028 20.2641 223.08 20.3337C223.132 20.4032 223.204 20.4545 223.287 20.48L225.509 21.1467C225.674 21.6873 225.898 22.2082 226.176 22.7L225.082 24.7934C225.041 24.8706 225.026 24.959 225.039 25.0455C225.052 25.132 225.093 25.2119 225.155 25.2734L226.75 26.8667C226.812 26.9289 226.892 26.9696 226.978 26.9828C227.065 26.9961 227.153 26.981 227.231 26.94L229.293 25.84C229.781 26.1027 230.295 26.3128 230.828 26.4667L231.495 28.7133C231.521 28.7961 231.572 28.8685 231.641 28.92C231.711 28.9716 231.795 28.9996 231.882 29H234.138C234.224 28.9996 234.308 28.9716 234.378 28.92C234.448 28.8685 234.499 28.7961 234.525 28.7133L235.192 26.46C235.72 26.3057 236.23 26.0957 236.713 25.8333L238.789 26.94C238.866 26.981 238.955 26.9961 239.041 26.9828C239.128 26.9696 239.208 26.9289 239.269 26.8667L240.864 25.2734C240.926 25.2119 240.967 25.132 240.98 25.0455C240.994 24.959 240.979 24.8706 240.938 24.7934L239.83 22.7267C240.095 22.2419 240.308 21.7301 240.464 21.2L242.713 20.5334C242.795 20.5078 242.868 20.4566 242.919 20.387C242.971 20.3175 242.999 20.2333 243 20.1467V17.8734C243.003 17.7905 242.982 17.7084 242.938 17.6381C242.894 17.5678 242.829 17.5126 242.753 17.4801ZM233.03 22.6667C232.304 22.6667 231.594 22.4517 230.991 22.0488C230.387 21.6459 229.917 21.0732 229.639 20.4032C229.361 19.7332 229.288 18.996 229.43 18.2847C229.572 17.5735 229.921 16.9201 230.435 16.4073C230.948 15.8945 231.602 15.5453 232.314 15.4039C233.026 15.2624 233.764 15.335 234.434 15.6125C235.105 15.89 235.678 16.36 236.082 16.963C236.485 17.5659 236.7 18.2749 236.7 19.0001C236.7 19.9725 236.313 20.9051 235.625 21.5928C234.937 22.2804 234.003 22.6667 233.03 22.6667Z" fill="#6B6B6B"/></svg></button>
+        </div>
+        <div id="patience" class="dimmable"><svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
+          <circle cx="22" cy="22" r="16" fill="none" stroke-width="12" stroke="#B5B5B5"/>
+          <circle id="patArc" cx="22" cy="22" r="16" fill="none" stroke-width="12" stroke="#E597A5" stroke-dasharray="100.53 100.53" transform="rotate(-90 22 22)"/></svg></div>
+        <button id="ibtn" class="dimmable" aria-label="Show the challenge again">i</button>
+      </div>
+
+      <p id="tText" aria-live="polite"></p>
+      <button id="tSkip"><span>Skip</span></button>
+      <button class="arrowBtn" id="tBack" aria-label="Previous step"><i data-arrow="#1F344A" data-w="34"></i></button>
+      <button id="tNext" aria-label="Next"><i data-arrow="#FAA900"></i></button>
+      <div id="tDots" aria-hidden="true"></div>
+
+      <div id="postcard" role="dialog" aria-labelledby="pcText"><small>Postcard from the mayor</small>
+        <p id="pcText">I <b>extended</b> my vacation. The next level is coming soon. Probably.</p><em>P.S. Water the parks.</em></div>
+      <button class="arrowBtn" id="pcGo" aria-label="Back to the departure board"><i data-arrow="#FAA900"></i></button>
+
+      <button class="arrowBtn" id="cBackB" aria-label="Back to the board"><i data-arrow="#1F344A" data-w="34"></i></button>
+      <div id="card" role="dialog" aria-labelledby="cTitle">
+        <div class="pill"></div>
+        <div class="circ" aria-hidden="true">i</div>
+        <div class="content">
+          <h2 id="cTitle">Budakeszierdő</h2>
+          <p id="cBody"></p>
+          <div id="cGoal"></div>
+          <button class="arrowBtn" id="cStart" aria-label="Start"><i data-arrow="#FFD609" data-w="43"></i></button>
+        </div>
+      </div>
+
+      <div id="setPh"><button id="setBack" aria-label="Back to the game"><i data-arrow="#F8ECAB"></i></button>
+        <b>Settings</b><span>The app's Settings screen opens here.<br>The game waits, paused, until you come back.</span></div>
+
+      <div id="standin">
+        <div class="sign"><div class="scr">
+          <span class="row" style="left:18px" id="scoreLbl">00</span>
+          <span class="row" style="left:80px" lang="hu">Budakeszierdő</span>
+          <span class="row goal" style="left:354px">Goal:5</span>
+          <button class="go" id="goBtn" aria-label="Open Budakeszierdő"><i data-mini></i></button>
+        </div></div>
+        <div class="note">Stand-in for the departure board · tap the arrow</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="actions">
+    <span>Switch the map style below and compare; strokes snap to the same grid. Play it through: the card, the how-to-play steps, then the game. Draw by dragging on the map; drag right to left over a stroke to erase it. Fix the red spots before the ring runs out.</span>
+    <button id="replay">Replay from the board</button>
+  </div>
+  <div id="panel">
+    <div class="opt"><h2>1 · Map style</h2><p id="dMap"></p>
+      <div class="tg" data-k="map"><button data-v="A">A Grid</button><button data-v="B">B Tube</button><button data-v="C">C Soft</button><button data-v="D">Real</button></div></div>
+    <div class="opt"><h2>2 · Colour of people</h2><p id="dInk"></p>
+      <div class="tg" data-k="ink"><button data-v="400">Blue 400</button><button data-v="500">Blue 500</button><button data-v="lb">Light blue</button></div></div>
+    <div class="opt"><h2>3 · Size of a person</h2><p id="dSize"></p>
+      <div class="tg" data-k="size"><button data-v="4">4 px</button><button data-v="6">6 px</button><button data-v="8">8 px</button></div></div>
+    <div class="opt"><h2>4 · Building takes time</h2><p id="dBuild"></p>
+      <div class="tg" data-k="build"><button data-v="A">A Fill in</button><button data-v="B">B Roadworks</button><button data-v="C">C Dot by dot</button></div></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const root = document.documentElement;
+  const NS = 'http://www.w3.org/2000/svg';
+
+  /* ---------- Drawings ---------- */
+  const CELLS = [[0,1],[0,2],[1,1],[2,1],[3,1],[4,1],[3,0],[1,2],[3,2],[3,3],[2,2],[4,2],[5,2],[4,3],[3,4],[2,3],[1,3],[0,3]];
+  const arrow = (fill, w = 57) => `<svg width="${w}" height="${w * 47 / 57}" viewBox="0 0 57 47" fill="none" aria-hidden="true">` +
+    CELLS.map(([c, r]) => `<rect x="${(c * 9.91309).toFixed(3)}" y="${(r * 9.89474).toFixed(3)}" width="7.43478" height="7.42105" rx="3.71053" fill="${fill}"/>`).join('') + '</svg>';
+  document.querySelectorAll('[data-arrow]').forEach(el => { el.outerHTML = arrow(el.dataset.arrow, +(el.dataset.w || 57)); });
+  const DOTS = [[0,4],[0,8],[4,4],[8,4],[12,4],[16,4],[12,0],[4,8],[12,8],[12,12],[8,8],[16,8],[20,8],[16,12],[12,16],[8,12],[4,12],[0,12]];
+  document.querySelectorAll('[data-mini]').forEach(el => { el.outerHTML = '<svg width="23" height="19" viewBox="0 0 23 19" aria-hidden="true">' +
+    DOTS.map(([x, y]) => `<rect x="${x}" y="${y}" width="3" height="3" rx="1.5" fill="#FFD609"/>`).join('') + '</svg>'; });
+  const WALK = 'M14.6308 15.6284L18.36 12.9126C18.7788 12.6059 19.2878 12.4482 19.8063 12.4647C20.4385 12.4811 21.0499 12.6944 21.5559 13.0748C22.0619 13.4552 22.4373 13.984 22.6302 14.5878C22.8466 15.2684 23.0444 15.7276 23.2236 15.9656C23.7654 16.6895 24.4678 17.277 25.2752 17.6818C26.0826 18.0865 26.9728 18.2974 27.8755 18.2976V20.6308C26.6741 20.6316 25.4875 20.3656 24.4009 19.8518C23.3143 19.3381 22.3548 18.5893 21.5911 17.6595L20.779 22.2745L23.1771 24.2915L25.7636 31.4171L23.5762 32.215L21.2037 25.6774L17.2592 22.3585C16.9353 22.0966 16.6874 21.7523 16.5413 21.3617C16.3952 20.971 16.3562 20.5482 16.4285 20.1373L17.0207 16.7717L16.233 17.3457L13.7581 20.7614L11.8755 19.3895L14.611 15.6144L14.6308 15.6284ZM21.476 11.8814C20.8588 11.8814 20.2669 11.6355 19.8304 11.198C19.394 10.7604 19.1489 10.167 19.1489 9.54818C19.1489 8.92938 19.394 8.33593 19.8304 7.89837C20.2669 7.46082 20.8588 7.215 21.476 7.215C22.0931 7.215 22.685 7.46082 23.1215 7.89837C23.5579 8.33593 23.8031 8.92938 23.8031 9.54818C23.8031 10.167 23.5579 10.7604 23.1215 11.198C22.685 11.6355 22.0931 11.8814 21.476 11.8814ZM18.0202 27.2582L14.2805 31.7262L12.498 30.2271L15.9596 26.0904L16.8276 23.5472L18.9115 25.2971L18.0202 27.2582Z';
+  const brushSVG = n => `<svg width="44" height="44" viewBox="0 0 44 44" fill="none" aria-hidden="true">
+    <rect y="4" width="40" height="40" rx="20" fill="#fff"/><path transform="translate(0 4)" d="${WALK}" fill="#848484"/>
+    <circle cx="36" cy="8" r="8" fill="#525252"/><text x="36" y="11.6" text-anchor="middle" font-family="Roboto, sans-serif" font-weight="700" font-size="10.5" fill="#fff">${n}</text></svg>`;
+  // Time controls (Figma "Simulation"): pause, play, speed up, and the square that ends the challenge. Drawn in 44 × 38 boxes.
+  const ICON = {
+    pause: '<rect x="13" y="8" width="8.64" height="22" rx="1.6"/><rect x="26.36" y="8" width="8.64" height="22" rx="1.6"/>',
+    play: '<path d="M14 9.6v18.8c0 1.2 1.3 2 2.4 1.4l15.7-9.4c1-.6 1-2.1 0-2.7L16.4 8.2c-1.1-.6-2.4.2-2.4 1.4z"/>',
+    fast: '<path d="M5.8 29.8c.2.1.5.2.8.2.3 0 .6-.1.8-.2l15.7-9.4c.5-.3.8-.8.8-1.4 0-.5-.3-1.1-.8-1.4L7.4 8.2C7.1 8.1 6.9 8 6.6 8c-.3 0-.6.1-.8.2-.5.3-.8.8-.8 1.4v18.8c0 .6.3 1.1.8 1.4z"/><path d="M21.5 29.8c.2.1.5.2.8.2.3 0 .6-.1.8-.2l15.7-9.4c.5-.3.8-.8.8-1.4 0-.5-.3-1.1-.8-1.4L23.1 8.2c-.2-.1-.5-.2-.8-.2-.3 0-.6.1-.8.2-.5.3-.8.8-.8 1.4v18.8c0 .6.3 1.1.8 1.4z"/>',
+    stop: '<rect x="13" y="10" width="18" height="18" rx="3"/>'
+  };
+  const ico = k => `<svg width="44" height="38" viewBox="0 0 44 38" aria-hidden="true">${ICON[k]}</svg>`;
+
+  /* ---------- Fit ---------- */
+  const frame = $('frame'), canvas = $('dots'), ctx = canvas.getContext('2d');
+  let S = 1;
+  const fit = () => {
+    S = frame.clientWidth / 800; root.style.setProperty('--s', S);
+    const k = S * (devicePixelRatio || 1);
+    canvas.width = Math.round(800 * k); canvas.height = Math.round(360 * k);
+    canvas.style.width = '800px'; canvas.style.height = '360px';
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+  };
+  new ResizeObserver(fit).observe(frame); fit();
+
+  /* ---------- Options ---------- */
+  const opt = { map: 'B', ink: '400', size: '8', build: 'A' };
+  const DESC = {
+    map: {
+      A: 'The real streets, parks and river redrawn on a grid: straight lines and right angles only, with small rounded corners.',
+      B: 'Like a tube map: right angles and 45° diagonals, rounded corners. Closest to the real layout while staying tidy.',
+      C: 'A coarser grid with big round corners: fewer, softer lines, very calm.',
+      D: 'The real map as before, for comparison only.'
+    },
+    ink: { 400: 'Dark Blue/400: calm, reads clearly next to the red.', 500: 'Dark Blue/500: darker and stronger.', lb: 'Light Blue: the softest, close to the colour of new paths.' },
+    size: { 4: 'As in the Figma frame (4 px).', 6: 'A little bigger, to suit this zoom.', 8: 'Bold: easy to follow on a phone.' },
+    build: {
+      A: 'The new path draws itself in along its length; its outline shows what is coming.',
+      B: 'Yellow and blue stripes crawl along the path while it is being built, then it turns blue.',
+      C: 'Dots appear one by one along the path, like the dotted arrow, then join into a line.'
+    }
+  };
+  function paintOptions() {
+    document.querySelectorAll('.tg').forEach(t => { t.setAttribute('role', 'radiogroup');
+      t.querySelectorAll('button').forEach(b => { b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', b.dataset.v === opt[t.dataset.k]); }); });
+    $('dMap').textContent = DESC.map[opt.map]; $('dInk').textContent = DESC.ink[opt.ink]; $('dSize').textContent = DESC.size[opt.size]; $('dBuild').textContent = DESC.build[opt.build];
+  }
+  document.querySelectorAll('.tg button').forEach(b => b.addEventListener('click', () => {
+    opt[b.parentElement.dataset.k] = b.dataset.v; paintOptions(); if (b.parentElement.dataset.k === 'map') applyMap(); else strokes.forEach(paintStroke);
+  }));
+
+  /* ---------- Motion helpers ---------- */
+  const SPEED = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.4 : 1;
+  const anim = (el, frames, o) => el.animate(frames, { fill: 'forwards', easing: 'ease-in-out', ...o, duration: o.duration * SPEED, delay: (o.delay || 0) * SPEED }).finished.catch(() => {});   // a cancelled animation just ends
+  const clear = (...els) => els.forEach(el => el.getAnimations().forEach(a => a.cancel()));
+  const fade = (el, to, t = 300) => { const from = getComputedStyle(el).opacity; clear(el); return anim(el, [{ opacity: from }, { opacity: to }], { duration: t }); };
+  const SPRING = 'cubic-bezier(.34,1.45,.5,1)', SMOOTH = 'cubic-bezier(.45,0,.25,1)';
+
+  /* ---------- Geometry ---------- */
+  const mkPath = pts => { const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); return { pts, cum, len: cum[cum.length - 1] }; };
+  function at(p, s) {
+    s = Math.max(0, Math.min(p.len, s));
+    let i = 1; while (i < p.cum.length - 1 && p.cum[i] < s) i++;
+    const [x0, y0] = p.pts[i - 1], [x1, y1] = p.pts[i], L = p.cum[i] - p.cum[i - 1] || 1, f = (s - p.cum[i - 1]) / L;
+    return { x: x0 + (x1 - x0) * f, y: y0 + (y1 - y0) * f, nx: -(y1 - y0) / L, ny: (x1 - x0) / L };
+  }
+  const segDist = (px, py, [ax, ay], [bx, by]) => { const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy || 1; let t = ((px - ax) * dx + (py - ay) * dy) / l; t = Math.max(0, Math.min(1, t)); return Math.hypot(px - ax - t * dx, py - ay - t * dy); };
+  const polyDist = (x, y, pts) => { let d = 1e9; for (let i = 1; i < pts.length; i++) d = Math.min(d, segDist(x, y, pts[i - 1], pts[i])); return d; };
+
+  /* ---------- Residents: dots walking along the streets ---------- */
+  /* ---------- The game map: the real streets, parks and river redrawn on a grid, like a transit map ---------- */
+  const STYLE = { A: { G: 20, oct: false, R: 8 }, B: { G: 20, oct: true, R: 12 }, C: { G: 40, oct: true, R: 26 } };
+  const mapR = () => opt.map === 'D' ? 5 : STYLE[opt.map].R;
+  // Douglas–Peucker: keeps the shape, drops the wobble of a hand or a street
+  function simplify(pts, eps) {
+    if (pts.length < 3) return pts.slice();
+    let k = 0, dm = 0;
+    for (let i = 1; i < pts.length - 1; i++) { const d = segDist(pts[i][0], pts[i][1], pts[0], pts[pts.length - 1]); if (d > dm) { dm = d; k = i; } }
+    if (dm < eps) return [pts[0], pts[pts.length - 1]];
+    return simplify(pts.slice(0, k + 1), eps).slice(0, -1).concat(simplify(pts.slice(k), eps));
+  }
+  // Corner points between two grid points: only 0° and 90°, plus 45° in the tube styles (diagonal in the middle)
+  function route(a, b, oct) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], ax = Math.abs(dx), ay = Math.abs(dy);
+    if (!ax || !ay) return [];
+    if (!oct) return ax >= ay ? [[b[0], a[1]]] : [[a[0], b[1]]];
+    if (ax === ay) return [];
+    const sx = Math.sign(dx), sy = Math.sign(dy), d = Math.min(ax, ay), rest = (Math.max(ax, ay) - d) / 2;
+    return ax > ay ? [[a[0] + sx * rest, a[1]], [a[0] + sx * (rest + d), b[1]]] : [[a[0], a[1] + sy * rest], [b[0], a[1] + sy * (rest + d)]];
+  }
+  function snapLine(pts, closed) {
+    if (opt.map === 'D') return simplify(pts, 3);
+    const { G, oct } = STYLE[opt.map];
+    let v = simplify(pts, G * .45).map(([x, y]) => [Math.round(x / G) * G, Math.round(y / G) * G]);
+    v = v.filter((q, i) => !i || q[0] !== v[i - 1][0] || q[1] !== v[i - 1][1]);
+    if (closed) v.push(v[0]);
+    const out = [v[0]];
+    for (let i = 1; i < v.length; i++) out.push(...route(v[i - 1], v[i], oct), v[i]);
+    const m = [out[0]];
+    for (let i = 1; i < out.length; i++) {
+      const q = out[i], r = m[m.length - 1];
+      if (q[0] === r[0] && q[1] === r[1]) continue;
+      if (m.length > 1) {
+        const o = m[m.length - 2], cr = (r[0] - o[0]) * (q[1] - r[1]) - (r[1] - o[1]) * (q[0] - r[0]), dot = (r[0] - o[0]) * (q[0] - r[0]) + (r[1] - o[1]) * (q[1] - r[1]);
+        if (Math.abs(cr) < 1e-6 && dot > 0) { m[m.length - 1] = q; continue; }
+      }
+      m.push(q);
+    }
+    if (closed && m.length > 2 && m[m.length - 1][0] === m[0][0] && m[m.length - 1][1] === m[0][1]) m.pop();
+    return m;
+  }
+  // The same line with rounded corners, as points (people walk it) or as an SVG path
+  function roundPts(P, r, closed) {
+    const n = P.length; if (n < 3) return P.slice();
+    const corner = (p0, p1, p2, out) => {
+      const l1 = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1, l2 = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) || 1, k = Math.min(r, l1 / 2, l2 / 2);
+      const a = [p1[0] + (p0[0] - p1[0]) * k / l1, p1[1] + (p0[1] - p1[1]) * k / l1], b = [p1[0] + (p2[0] - p1[0]) * k / l2, p1[1] + (p2[1] - p1[1]) * k / l2];
+      out.push(a);
+      for (let t = 1; t < 8; t++) { const u = t / 8; out.push([(1 - u) * (1 - u) * a[0] + 2 * u * (1 - u) * p1[0] + u * u * b[0], (1 - u) * (1 - u) * a[1] + 2 * u * (1 - u) * p1[1] + u * u * b[1]]); }
+      out.push(b);
+    };
+    const out = [];
+    if (closed) { for (let i = 0; i < n; i++) corner(P[(i - 1 + n) % n], P[i], P[(i + 1) % n], out); return out; }
+    out.push(P[0]); for (let i = 1; i < n - 1; i++) corner(P[i - 1], P[i], P[i + 1], out); out.push(P[n - 1]);
+    return out;
+  }
+  const roundD = (P, r, closed) => P.length < 2 ? '' : 'M' + roundPts(P, r, closed).map(q => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('L') + (closed ? 'Z' : '');
+
+  // What is kept from the real map (traced from the board's framing): main streets, parks, the railway, the Danube
+  const ROADS = [
+    [[298,-10],[300,80],[302,165],[304,222],[312,270],[322,330],[330,380]],
+    [[-10,190],[80,198],[150,205],[200,216],[250,220],[304,222],[380,200],[440,170],[520,150],[610,118]],
+    [[40,380],[100,300],[150,268],[200,216],[230,160],[250,90],[260,-10]],
+    [[380,380],[430,300],[470,262],[540,240],[620,255],[700,290],[740,330]],
+    [[400,-10],[430,60],[470,120],[520,170],[560,215],[600,270],[640,380]],
+    [[-10,110],[80,114],[150,120],[232,150]],
+    [[-10,300],[60,290],[150,268]],
+    [[440,170],[490,100],[520,40],[540,-10]],
+    [[545,-10],[585,70],[625,140],[675,210],[730,270],[790,335]]
+  ];
+  const RIVER = [[556,-20],[575,40],[600,90],[640,150],[690,215],[745,275],[820,330],[820,200],[770,170],[730,110],[700,40],[690,-20]];
+  const PARKS = [
+    [[0,-20],[130,-20],[150,60],[120,100],[40,90],[0,50]],
+    [[290,-20],[340,-20],[430,80],[420,130],[360,110],[300,60]],
+    [[490,210],[560,200],[640,260],[720,300],[760,380],[520,380],[500,300]]
+  ];
+  const RAIL = [[310,90],[340,90],[400,240],[440,380],[400,380],[345,250]];
+  const PER = [12, 14, 10, 10, 10, 6, 5, 6, 7];
+  const people = [];
+  PER.forEach((n, k) => { for (let i = 0; i < n; i++) people.push({ k, p: null, s: Math.random(), dir: Math.random() < .5 ? 1 : -1, v: 11 + Math.random() * 3, f: 1, stress: 0 }); });
+  // Places where people get stuck: crossings, moved onto the nearest street of the map in use
+  const SPOTS = [[304, 222], [200, 216], [470, 262], [520, 170]].map(([x0, y0]) => ({ x0, y0, x: x0, y: y0, on: false }));
+  let STREETS = [];
+  function applyMap() {
+    const real = opt.map === 'D', R = mapR(), g = $('gmap');
+    $('map').style.display = real ? '' : 'none';
+    g.style.display = real ? 'none' : '';
+    STREETS = ROADS.map(r => mkPath(real ? r : roundPts(snapLine(r), R)));
+    if (!real) g.innerHTML = '<rect x="-10" y="-10" width="820" height="380" fill="#E6E6E6"/>' +
+      `<path d="${roundD(snapLine(RIVER, true), R * 2, true)}" fill="#77C0FF" fill-opacity=".5"/>` +
+      PARKS.map(q => `<path d="${roundD(snapLine(q, true), R * 1.5, true)}" fill="#B1B635" fill-opacity=".45"/>`).join('') +
+      `<path d="${roundD(snapLine(RAIL, true), R, true)}" fill="#CECECE"/>` +
+      ROADS.map(r => `<path d="${roundD(snapLine(r), R)}" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
+    people.forEach(m => { const f = m.p ? m.s / m.p.len : m.s; m.p = STREETS[m.k]; m.s = f * m.p.len; });
+    SPOTS.forEach(sp => { let bd = 1e9; STREETS.forEach(q => { for (let t = 0; t <= q.len; t += 3) { const a = at(q, t), d = Math.hypot(a.x - sp.x0, a.y - sp.y0); if (d < bd) { bd = d; sp.x = a.x; sp.y = a.y; } } }); });
+    strokes.forEach(paintStroke);
+  }
+
+  // Colour by stress: black → pink → red (Black/1000, Red/300, Red/500). Red fades back slowly through pink.
+  const INK = { 400: [92, 125, 160], 500: [31, 52, 74], lb: [119, 192, 255] }, C0 = () => INK[opt.ink], C1 = [229, 151, 165], C2 = [214, 2, 38];
+  const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+  const colour = s => `rgb(${(s < .5 ? mix(C0(), C1, s / .5) : mix(C1, C2, (s - .5) / .5)).join(',')})`;
+
+  /* ---------- Game state ---------- */
+  const DAY = 8;          // seconds of normal time per day
+  const BUILD = 8;        // a path takes one day to build
+  let GOAL = 5;
+  let state = 'board', mode = 'normal', hold = true, tutorial = false, step = -1;
+  let days = 0, patience = 100, nextSpot = .6, strokesLeft = 8, best = 0, goalShown = false;
+  const strokes = [];
+
+  /* ---------- Strokes (the Walkway brush) ---------- */
+  function addStroke(pts, instant) {
+    const g = document.createElementNS(NS, 'g');
+    const st = { pts, path: mkPath(pts), g, built: instant ? 1 : 0 };
+    $('strokeG').append(g); strokes.push(st); paintStroke(st);
+    anim(g, [{ opacity: 0 }, { opacity: 1 }], { duration: 250 });
+    return st;
+  }
+  const dAttr = pts => 'M' + pts.map(p => p.map(v => v.toFixed(1)).join(' ')).join('L');
+  function paintStroke(st) {
+    const d = roundD(st.pts, mapR()), L = st.path.len, b = st.built;
+    let h = '';
+    if (b >= 1) h = `<path d="${d}" stroke="#F8B0BC" stroke-width="13" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" stroke="#FFE3E8" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+    else if (opt.build === 'A') h = `<path d="${d}" stroke="#F8B0BC" stroke-opacity=".35" stroke-width="13" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 5"/>` +
+      `<path d="${d}" stroke="#F8B0BC" stroke-width="13" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="${L * b} ${L + 20}"/><path d="${d}" stroke="#FFE3E8" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="${L * b} ${L + 20}"/>`;
+    else if (opt.build === 'B') h = `<path d="${d}" stroke="#1F344A" stroke-width="13" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" stroke="url(#works)" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+    else { const n = Math.max(2, Math.floor(L / 9)), k = Math.ceil((n + 1) * b);
+      for (let i = 0; i <= n; i++) { const q = at(st.path, L * i / n); h += `<circle cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="3.7" fill="#F8B0BC" opacity="${i < k ? 1 : .25}"/>`; } }
+    st.g.innerHTML = h;
+  }
+  function eraseStroke(st) {
+    sfx('back');
+    strokes.splice(strokes.indexOf(st), 1); strokesLeft++; paintBrushes();
+    anim(st.g, [{ opacity: 1 }, { opacity: 0 }], { duration: 250 }).then(() => st.g.remove());
+  }
+  // Drawing: a drag draws a path; a drag from right to left across a path erases it.
+  let drag = null;
+  const toStage = e => { const r = frame.getBoundingClientRect(); return [(e.clientX - r.left) / S, (e.clientY - r.top) / S]; };
+  $('drawLayer').addEventListener('pointerdown', e => {
+    if (state !== 'play' || hold) return;
+    if (tutorial && step !== 1 && step !== 2) return;
+    $('drawLayer').setPointerCapture(e.pointerId);
+    drag = [toStage(e)];
+  });
+  $('drawLayer').addEventListener('pointermove', e => {
+    if (!drag) return;
+    const p = toStage(e), q = drag[drag.length - 1];
+    if (Math.hypot(p[0] - q[0], p[1] - q[1]) < 5) return;
+    drag.push(p);
+    $('previewG').innerHTML = `<path d="${roundD(snapLine(drag), mapR())}" stroke="#F8B0BC" stroke-opacity=".55" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+  });
+  const endDrag = () => {
+    if (!drag) return;
+    const pts = drag; drag = null; $('previewG').innerHTML = '';
+    if (pts.length < 2) return;
+    const dx = pts[pts.length - 1][0] - pts[0][0], length = mkPath(pts).len;
+    if (dx < -15) {
+      const hit = strokes.find(st => pts.some(([x, y]) => polyDist(x, y, st.pts) < 12));
+      if (hit) { eraseStroke(hit); if (tutorial && step === 2) { didErase = true; advanceSoon(2); } return; }
+    }
+    if (length < 24 || strokesLeft <= 0) return;
+    const snapped = snapLine(pts);   // the stroke snaps to the map's grid: no wobble
+    if (snapped.length < 2 || mkPath(snapped).len < 15) return;
+    strokesLeft--; paintBrushes(); addStroke(snapped); sfx('tick'); if (tutorial && step === 1) advanceSoon(1);
+  };
+  $('drawLayer').addEventListener('pointerup', endDrag);
+  $('drawLayer').addEventListener('pointercancel', () => { drag = null; $('previewG').innerHTML = ''; });
+  let didErase = false, textBox = null;
+
+  /* ---------- HUD ---------- */
+  const BR_TOP = (21 + 298) / 2 - 24;   // one brush, its circle centred between the top margin and the i
+  function paintBrushes() {
+    let b = $('brushes').firstElementChild;
+    if (!b) { $('brushes').innerHTML = `<button class="brush" style="top:${BR_TOP}px" aria-label="Walkway brush"></button>`; b = $('brushes').firstElementChild; }
+    b.innerHTML = brushSVG(strokesLeft);
+    b.setAttribute('aria-label', `Walkway brush, ${strokesLeft} strokes left`);
+  }
+  function paintControls() {
+    const [a, b] = mode === 'normal' ? ['pause', 'fast'] : mode === 'fast' ? ['play', 'fast'] : ['play', 'stop'];
+    $('ctl1').innerHTML = ico(a); $('ctl2').innerHTML = ico(b);
+    $('ctl1').setAttribute('aria-label', a === 'pause' ? 'Pause' : 'Play at normal speed');
+    $('ctl2').setAttribute('aria-label', b === 'fast' ? 'Speed up' : 'End the challenge');
+    $('ctl2').classList.toggle('on', mode === 'fast');
+  }
+  $('ctl1').addEventListener('click', () => { if (state !== 'play' || hold) return; mode = mode === 'normal' ? 'paused' : 'normal'; paintControls(); });
+  $('ctl2').addEventListener('click', () => {
+    if (state !== 'play' || hold) return;
+    // The square ends the challenge everywhere; during the how-to-play it goes straight back to the departure board.
+    if (mode === 'paused') { if (tutorial) endTutorial(true); else endGame('stop'); return; }
+    mode = mode === 'fast' ? 'normal' : 'fast'; paintControls();
+  });
+  const dayText = d => `${d} ${d === 1 ? 'DAY' : 'DAYS'}`;
+  function paintPatience() {
+    const stage = Math.ceil(patience / 10) * 10, C = 100.53;
+    $('patArc').setAttribute('stroke-dasharray', `${C * stage / 100} ${C}`);
+    $('patArc').setAttribute('stroke', stage >= 100 ? '#E597A5' : '#D60226');
+  }
+
+  /* ---------- Simulation loop ---------- */
+  let last = performance.now(), hopT = 0;
+  function tick(now) {
+    const rdt = Math.min(.05, (now - last) / 1000); last = now;
+    const sp = state !== 'play' || hold || mode === 'paused' ? 0 : mode === 'fast' ? 3 : 1, dt = rdt * sp;
+    if (state === 'play' || state === 'card') {
+      // Paths being built: progress, and when done they ease the stuck places they pass close to.
+      strokes.forEach(st => {
+        if (st.built >= 1) return;
+        st.built = Math.min(1, st.built + dt / BUILD);
+        if (st.built >= 1) { SPOTS.forEach(s => { if (s.on && polyDist(s.x, s.y, st.pts) < 32) s.on = false; }); anim(st.g, [{ transform: 'scale(1)' }, { transform: 'scale(1)' }], { duration: 1 }); }
+        paintStroke(st);
+      });
+      let stuck = 0;
+      hopT += dt;
+      for (const m of people) {
+        const q = at(m.p, m.s);
+        let near = SPOTS.some(s => s.on && Math.hypot(q.x - s.x, q.y - s.y) < 26);
+        if (!near) near = strokes.some(st => st.built < 1 && polyDist(q.x, q.y, st.pts) < 14);   // works block the area
+        m.f += ((near ? .06 : 1) - m.f) * Math.min(1, dt * 2.5);   // ease in and out of a queue, no jumps
+        m.s += m.dir * m.v * m.f * dt;
+        if (m.s > m.p.len) { m.s = 2 * m.p.len - m.s; m.dir = -1; } else if (m.s < 0) { m.s = -m.s; m.dir = 1; }
+        m.stress = Math.max(0, Math.min(1, m.stress + (near ? .55 : -.07) * dt));
+        if (near && m.stress > .6) stuck++;
+      }
+      if (hopT >= .3) hopT = 0;
+      if (state === 'play' && !hold) {
+        if (!creative) patience = Math.max(tutorial ? 45 : 0, Math.min(100, patience + (stuck ? -stuck * .16 : .25) * dt));
+        paintPatience();
+        if (!tutorial) {
+          const before = Math.floor(days);
+          days += dt / DAY;
+          if (Math.floor(days) !== before) { $('dayLbl').textContent = dayText(Math.floor(days)); if (Math.floor(days) === GOAL && !goalShown) { goalShown = true; $('dayLbl').classList.remove('pulse'); void $('dayLbl').offsetWidth; $('dayLbl').classList.add('pulse'); } }
+          if (days >= nextSpot) { const off = SPOTS.filter(s => !s.on); if (off.length) off[Math.floor(Math.random() * off.length)].on = true; nextSpot = days + 1.2 + Math.random() * .6; }
+          if (patience <= 0) endGame('collapse');
+        }
+      }
+    }
+    draw();
+    requestAnimationFrame(tick);
+  }
+  function draw() {
+    ctx.clearRect(0, 0, 800, 360);
+    if (state === 'board') return;
+    const r = +opt.size / 2;
+    const box = tutorial ? textBox : null;
+    for (const m of people) {
+      // People keep to their side of the street (one lane each way) and glide at a steady pace.
+      const q = at(m.p, m.s), x = q.x + q.nx * m.dir * 2.5, y = q.y + q.ny * m.dir * 2.5;
+      // Under the tutorial text the dots fade out, so nothing moves behind the words.
+      let a = 1;
+      if (box) { const dx = Math.max(box[0] - x, 0, x - box[2]), dy = Math.max(box[1] - y, 0, y - box[3]); a = Math.min(1, Math.hypot(dx, dy) / 14); }
+      if (a <= 0) continue;
+      ctx.globalAlpha = a;
+      ctx.fillStyle = colour(m.stress);
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  }
+  requestAnimationFrame(tick);
+
+  /* ---------- How to play ---------- */
+  const BY = BR_TOP;
+  const STEPS = [
+    { t: 'Lost the brief? Tap the {i} to read the challenge again.', on: ['ibtn'], x: 78, y: 296, w: 300 },
+    { t: 'This is your brush. Drag across the map to draw a walkway.', on: ['brushes', 'strokes'], x: 84, y: BY + 4, w: 260 },
+    { t: 'Strokes are limited. Drag back over a stroke, from right to left, to erase it and get the stroke back.', on: ['brushes', 'strokes'], x: 84, y: BY + 4, w: 280 },
+    { t: 'Nothing is built at once. While a path is being built, the area is blocked and people have to wait.', on: ['strokes', 'dots'], x: 330, y: 104, w: 300 },
+    { t: 'The dots are the residents. Where they get stuck, they turn red. Once they move again, the red fades slowly.', tc: 'The dots are the residents. Where they get stuck, they turn red. In Creative mode they still get angry, but the district never collapses.', on: ['dots'], x: 330, y: 104, w: 300 },
+    { t: 'This ring is their patience. Too much red for too long and it runs out.', noCreative: true, on: ['patience', 'dots'], x: 470, y: 76, w: 290 },
+    { t: 'Days count up here. Pause or speed up time.', on: ['dayLbl', 'ctrls'], x: 446, y: 72, w: 252 }
+  ];
+  const DIMMABLE = ['brushes', 'ibtn', 'dayLbl', 'ctrls', 'gear', 'patience', 'strokes', 'dots'];
+  $('tDots').innerHTML = STEPS.map(() => '<i></i>').join('');
+  // Creative mode has no patience ring, so its step is left out there.
+  const isCreative = () => typeof creative !== 'undefined' && creative;
+  const stepAfter = (i, d) => { while (STEPS[i] && isCreative() && STEPS[i].noCreative) i += d; return i; };
+  async function showStep(i) {
+    step = i;
+    const st = STEPS[i], tx = $('tText');
+    DIMMABLE.forEach(id => $(id).classList.toggle('dim', !st.on.includes(id)));
+    [...$('tDots').children].forEach((d, k) => { d.classList.toggle('on', k === i); d.hidden = isCreative() && !!STEPS[k].noCreative; });
+    await fade(tx, 0, 150);
+    Object.assign(tx.style, { left: st.x + 'px', top: st.y + 'px', width: Math.round(st.w * 1.1) + 'px' });
+    tx.textContent = '';
+    ((isCreative() && st.tc) || st.t).split('{i}').forEach((part, k) => { if (k) { const b = document.createElement('span'); b.className = 'ii'; b.textContent = 'i'; tx.append(b); } tx.append(part); });
+    textBox = [st.x - 8, st.y - 8, st.x + tx.offsetWidth + 8, st.y + tx.offsetHeight + 8];
+    $('dots').classList.toggle('soft', i < 4);
+    anim(tx, [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'ease-out' });
+    // The discreet back arrow (top left, as on the challenge card) appears from the second step on.
+    $('tBack').classList.toggle('live', i > 0); fade($('tBack'), i > 0 ? 1 : 0, 250);
+    // Demonstrations, only the first time a step is shown
+    if (shown.has(i)) return; shown.add(i);
+    if (i === 2 && !strokes.length) { strokesLeft--; paintBrushes(); addStroke(snapLine([[300, 260], [500, 240]]), true); }
+    if (i === 3) { strokesLeft--; paintBrushes(); addStroke(snapLine([[150, 205], [260, 220]])); }
+    if (i === 4) SPOTS[0].on = true;
+  }
+  const shown = new Set();
+  // When the player does what a step asks (reopen the brief, draw, erase), the tutorial moves on by itself.
+  function advanceSoon(from, ms = 900) { setTimeout(() => { if (tutorial && step === from && state === 'play') showStep(from + 1); }, ms * SPEED); }
+  async function startTutorial() {
+    shown.clear();
+    tutorial = true;
+    await fade($('frostT'), 1, 400);
+    ['tNext', 'tSkip'].forEach(id => { $(id).classList.add('live'); fade($(id), 1, 300); });
+    fade($('tDots'), 1, 300);
+    showStep(0);
+  }
+  async function endTutorial(toHome) {
+    if (!tutorial) return;
+    tutorial = false; step = -1;
+    app({ type: 'tutorialDone' });
+    ['tNext', 'tSkip', 'tBack'].forEach(id => $(id).classList.remove('live'));
+    ['tText', 'tNext', 'tSkip', 'tDots', 'tBack'].forEach(id => fade($(id), 0, 250));
+    DIMMABLE.forEach(id => $(id).classList.remove('dim'));
+    $('dots').classList.remove('soft'); textBox = null;
+    SPOTS.forEach(s => (s.on = false));
+    patience = 100; days = 0; nextSpot = .6; mode = 'normal'; paintControls(); paintPatience();
+    $('dayLbl').textContent = dayText(0);
+    // For now every level ends its how-to-play with the postcard; the levels themselves come later.
+    if (toHome === true) { openedFrom = 'soon'; toBoard(); } else showPostcard();   // (Skip passes a click event, so test for true)
+  }
+  async function showPostcard() {
+    state = 'soon'; hold = true;
+    hudEls().forEach(el => fade(el, 0, 250)); fade($('ibtn'), 0, 250); $('ibtn').classList.remove('on');
+    fade($('frostT'), 0, 400);
+    await fade($('frostC'), 1, 500);
+    const pc = $('postcard'); pc.style.display = 'flex';
+    anim(pc, [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 500, easing: 'ease-out' });
+    $('pcGo').classList.add('live'); fade($('pcGo'), 1, 400);
+  }
+  $('pcGo').addEventListener('click', async () => {
+    if (state !== 'soon' || busy) return;
+    $('pcGo').classList.remove('live');
+    await Promise.all([fade($('postcard'), 0, 250), fade($('pcGo'), 0, 250)]);
+    $('postcard').style.display = 'none';
+    openedFrom = 'soon'; toBoard();
+  });
+  $('tNext').addEventListener('click', () => { sfx('next'); if (step < STEPS.length - 1) { anim($('tNext'), [{ transform: 'translateX(0)' }, { transform: 'translateX(6px)' }, { transform: 'none' }], { duration: 250 }); showStep(stepAfter(step + 1, 1)); } else endTutorial(); });
+  $('tSkip').addEventListener('click', endTutorial);
+  $('tBack').addEventListener('click', () => { sfx('back'); if (tutorial && step > 0) showStep(stepAfter(step - 1, -1)); });
+
+  /* ---------- Challenge card ---------- */
+  const card = $('card'), pill = card.querySelector('.pill'), content = card.querySelector('.content');
+  const AT_I = 'translate(-125px, 138px) scale(.1887)';
+  let BRIEF = 'Families on the forest edge want a safe walk to the bus stop. The forest is protected, and every crossing slows the cars. Then the rain comes.';
+  let openedFrom = 'board', busy = false;
+  function setCard(kind) {
+    $('cBody').textContent = kind === 'result' ? resultText : BRIEF;
+    $('cGoal').textContent = kind === 'result' ? `Score:${Math.floor(days)} ${Math.floor(days) === 1 ? 'DAY' : 'DAYS'}` : (creative ? '' : `Goal:${GOAL} DAYS`);
+    $('cStart').classList.remove('down');
+    $('cStart').setAttribute('aria-label', kind === 'board' ? 'Start' : kind === 'i' ? 'Back to the game' : 'Back to the board');
+  }
+  async function openCard(from) {
+    clear(card, pill, content);
+    card.style.display = 'block'; content.style.opacity = 0;
+    const back = from === 'board';
+    $('cBackB').style.display = back ? 'block' : 'none'; $('cBackB').style.opacity = 0;
+    if (from === 'i') { clear($('ibtn')); $('ibtn').style.opacity = 0; $('ibtn').classList.remove('on'); }
+    await Promise.all([
+      anim(card, [{ transform: from === 'i' ? AT_I : 'scale(0)' }, { transform: 'none' }], { duration: 440, easing: 'cubic-bezier(.2,.8,.2,1)' }),
+      anim(pill, [{ width: '212px', background: 'var(--dark-blue-800)' }, { width: '212px', background: 'var(--dark-blue-500)' }], { duration: 440 })
+    ]);
+    await anim(pill, [{ width: '212px' }, { width: '680px' }], { duration: 420, easing: 'cubic-bezier(.2,.7,.2,1)' });
+    await anim(content, [{ opacity: 0, transform: 'translateX(-10px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'ease-out' });
+    clear(card, pill, content); content.style.opacity = 1;
+    if (back) anim($('cBackB'), [{ opacity: 0 }, { opacity: 1 }], { duration: 250 });
+  }
+  async function closeCardToI() {
+    fade($('cBackB'), 0, 150);
+    await anim(content, [{ opacity: 1 }, { opacity: 0 }], { duration: 160 });
+    await anim(pill, [{ width: '680px' }, { width: '212px' }], { duration: 380, easing: 'cubic-bezier(.5,0,.3,1)' });
+    await Promise.all([
+      anim(pill, [{ background: 'var(--dark-blue-500)' }, { background: 'var(--dark-blue-800)' }], { duration: 440 }),
+      anim(card, [{ transform: 'none' }, { transform: AT_I }], { duration: 440, easing: SMOOTH })
+    ]);
+    card.style.display = 'none'; $('cBackB').style.display = 'none';
+    const ib = $('ibtn'); clear(ib); ib.classList.add('on');
+    anim(ib, [{ opacity: 1, transform: 'scale(.85)' }, { opacity: 1, transform: 'scale(1.15)', offset: .55 }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'ease-out' });
+  }
+  const hudEls = () => [...$('brushes').children, $('topbar'), $('patience')];
+  function brushesIn() {
+    const b = $('brushes').firstElementChild; clear(b);
+    anim(b, [{ opacity: 0, transform: `translateY(${318 - (BR_TOP + 24)}px) scale(.35)` }, { opacity: 1, transform: 'none' }], { duration: 520, easing: SPRING });
+    [$('topbar'), $('patience')].forEach((el, i) => { clear(el); anim(el, [{ opacity: 0, transform: 'translateY(-50px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 180 + i * 90, easing: SPRING }); });
+  }
+
+  /* ---------- Screens ---------- */
+  async function fromBoard() {
+    if (busy || state !== 'board') return; busy = true;
+    await fade($('standin'), 0, 250); $('standin').style.display = 'none';
+    await Promise.all([fade($('mapLayer'), 1, 450), fade($('frostC'), 1, 450)]);
+    state = 'card'; openedFrom = 'board'; setCard('board');
+    await openCard('board');
+    busy = false;
+  }
+  async function cardArrow() {
+    if (busy || state !== 'card') return;
+    if (openedFrom === 'result') return toBoard();
+    busy = true;
+    sfx('next');
+    await closeCardToI();
+    fade($('frostC'), 0, 500);
+    if (openedFrom === 'board') {
+      state = 'play'; hold = false;
+      brushesIn();
+      busy = false;
+      await new Promise(r => setTimeout(r, 700 * SPEED));
+      if (wantTutorial) startTutorial();
+    } else {
+      state = 'play'; hold = false;
+      hudEls().forEach(el => fade(el, 1, 250));
+      if (tutorial && step === 0) { ['tNext', 'tSkip', 'tDots'].forEach(id => fade($(id), 1, 250)); advanceSoon(0, 350); }   // the brief was read again: on to the next step
+      else if (tutorial) { ['tText', 'tNext', 'tSkip', 'tDots'].forEach(id => fade($(id), 1, 250)); if (step > 0) { $('tBack').classList.add('live'); fade($('tBack'), 1, 250); } }
+      busy = false;
+    }
+  }
+  async function reopen() {
+    if (busy || state !== 'play') return; busy = true;
+    sfx('open');
+    hold = true; state = 'card'; openedFrom = 'i'; setCard('i');
+    hudEls().forEach(el => fade(el, 0, 220));
+    ['tText', 'tNext', 'tSkip', 'tDots', 'tBack'].forEach(id => fade($(id), 0, 200)); $('tBack').classList.remove('live');
+    fade($('frostC'), 1, 400);
+    await openCard('i');
+    busy = false;
+  }
+  let resultText = '';
+  async function endGame(why) {
+    if (state !== 'play') return;
+    const d = Math.floor(days);
+    resultText = why === 'collapse'
+      ? `Budakeszierdő held for ${d} ${d === 1 ? 'day' : 'days'}, then ran out of patience. Not perfect, and that is fine: try another way.`
+      : `You ended the challenge after ${d} ${d === 1 ? 'day' : 'days'}. Every attempt teaches the district something.`;
+    best = d;
+    state = 'card'; hold = true; openedFrom = 'result'; setCard('result');
+    hudEls().forEach(el => fade(el, 0, 220)); fade($('ibtn'), 0, 200); $('ibtn').classList.remove('on');
+    await fade($('frostC'), 1, 400);
+    await openCard('result');
+  }
+  async function toBoard() {
+    if (busy) return; busy = true;
+    const sc = openedFrom === 'result' ? best : undefined;
+    sfx('back');
+    fade($('cBackB'), 0, 150);
+    await anim(content, [{ opacity: 1 }, { opacity: 0 }], { duration: 150 });
+    await anim(card, [{ transform: 'none', opacity: 1 }, { transform: 'scale(.6)', opacity: 0 }], { duration: 300, easing: 'ease-in' });
+    hudEls().forEach(el => fade(el, 0, 200)); fade($('ibtn'), 0, 200);
+    await Promise.all([fade($('mapLayer'), 0, 350), fade($('frostC'), 0, 350), fade($('frostT'), 0, 350)]);
+    showBoard(); busy = false;
+    app({ type: 'home', score: sc });   // the app returns to the departure board and saves the score
+  }
+  function reset() {
+    strokes.splice(0).forEach(st => st.g.remove());
+    people.forEach(m => { m.stress = 0; m.f = 1; });
+    SPOTS.forEach(s => (s.on = false));
+    strokesLeft = 8; patience = 100; days = 0; nextSpot = .6; mode = 'normal'; goalShown = false; tutorial = false; step = -1; hold = true;
+    paintBrushes(); paintControls(); paintPatience(); $('dayLbl').textContent = dayText(0);
+    DIMMABLE.forEach(id => $(id).classList.remove('dim'));
+  }
+  function showBoard() {
+    state = 'board'; reset();
+    $('scoreLbl').textContent = String(best).padStart(2, '0');
+    clear(card, pill, content, $('ibtn'), ...hudEls());
+    card.style.display = 'none'; $('cBackB').style.display = 'none'; $('setPh').style.display = 'none';
+    ['mapLayer', 'frostC', 'frostT', 'tText', 'tNext', 'tSkip', 'tDots', 'tBack', 'ibtn'].forEach(id => { clear($(id)); $(id).style.opacity = 0; });
+    ['tNext', 'tSkip', 'tBack', 'pcGo'].forEach(id => $(id).classList.remove('live'));
+    $('postcard').style.display = 'none'; $('pcGo').style.opacity = 0;
+    hudEls().forEach(el => (el.style.opacity = 0));
+    $('ibtn').classList.remove('on');
+    $('standin').style.display = 'block';
+    fade($('standin'), 1, 300);
+  }
+
+  /* ---------- Settings: pauses the game, comes back paused ---------- */
+  $('gear').addEventListener('click', async () => {
+    if (state !== 'play' || hold) return;
+    mode = 'paused'; paintControls(); hold = true;
+    app({ type: 'settings' });   // the app's own Settings opens; it sends 'resume' on the way back (still paused)
+  });
+  $('setBack').addEventListener('click', async () => {
+    const p = $('setPh');
+    await anim(p, [{ opacity: 1 }, { opacity: 0 }], { duration: 250 });
+    p.style.display = 'none'; clear(p); hold = false;
+  });
+
+  $('goBtn').addEventListener('click', fromBoard);
+  $('cStart').addEventListener('click', cardArrow);
+  $('cBackB').addEventListener('click', () => { if (state === 'card' && openedFrom === 'board') toBoard(); });
+  $('ibtn').addEventListener('click', reopen);
+  $('stage').addEventListener('click', e => { if (state === 'card' && openedFrom === 'i' && !busy && !e.target.closest('#card, #ibtn')) cardArrow(); });
+  $('replay').addEventListener('click', () => { if (!busy) showBoard(); });
+
+  /* ---------- Talking to the app around this frame ---------- */
+  let creative = false, wantTutorial = true, reviewHold = null;
+  function app(msg) { try { parent.postMessage(msg, '*'); } catch (e) {} }
+  function sfx(name) { app({ type: 'sfx', name }); }
+  addEventListener('message', e => {
+    if (e.source !== parent) return;
+    const m = e.data || {};
+    if (m.type === 'start') {
+      creative = m.mode === 'creative'; document.body.classList.toggle('creative', creative); wantTutorial = !!m.tutorial;
+      if (m.goal) GOAL = m.goal;
+      if (m.hood) $('cTitle').textContent = m.hood;
+      if (m.brief) BRIEF = m.brief;
+      busy = false; showBoard(); fromBoard();
+    } else if (m.type === 'resume') hold = false;
+    // Review notes (in the app): hold the game still while a note is written, and say where we are.
+    else if (m.type === 'review') {
+      if (m.on && reviewHold === null) { reviewHold = hold; hold = true; }
+      else if (!m.on && reviewHold !== null) { hold = reviewHold; reviewHold = null; }
+    } else if (m.type === 'getState') {
+      let near = '';
+      if (m.x !== undefined) for (let n = document.elementFromPoint(m.x, m.y), i = 0; n && i < 6 && !near; n = n.parentElement, i++) {
+        const lab = n.getAttribute && (n.getAttribute('aria-label') || (n.id && !/^(stage|frame|wrap|hud)$/.test(n.id) ? '#' + n.id : ''));
+        if (lab) { const t = (n.textContent || '').trim().replace(/\s+/g, ' '); near = t && t.length < 60 && !lab.includes(t) ? `${lab} "${t}"` : lab; }
+      }
+      app({ type: 'state', id: m.id, near, s: { state, openedFrom, tutorial, step, steps: STEPS.length, stepText: tutorial ? $('tText').textContent : '',
+        days: Math.floor(days), patience: Math.round(patience), strokesLeft, speed: mode, creative } });
+    }
+  });
+
+  paintOptions(); applyMap(); reset();
+})();
+</script>
+</body>
+</html>
