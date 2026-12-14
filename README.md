@@ -10,7 +10,7 @@ This is a prototype for a class presentation and playable demo, not a finished g
 
 ## Made by
 
-Sedna Tabares and Joel Arango, MA Interaction Design, MOME (Moholy-Nagy University of Art and Design), Budapest, 2026.
+Joel Arango, MA Interaction Design, MOME (Moholy-Nagy University of Art and Design), Budapest, 2026.
 
 ## Files
 
